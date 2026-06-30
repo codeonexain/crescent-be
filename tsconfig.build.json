@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["api", "prisma", "node_modules", "dist", "target", "test", "crescent-fe", "**/*.spec.ts"]
+}

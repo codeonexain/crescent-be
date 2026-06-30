@@ -1,0 +1,66 @@
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Nested frontend copy (should not live in backend repo)
+crescent-fe/
+
+# Build output
+build/
+dist/
+dist/*
+
+# TypeScript
+*.tsbuildinfo
+.env
+
+# Environment files
+.env
+
+# Logs
+logs/
+*.log
+
+# IDEs
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Test coverage
+coverage/
+
+# Misc
+tmp/
+temp/
+debug/
+config.bat
+.DS_Store
+*.pem
+*.key
+*.crt
+*.pfx
+*.cer
+*.p12
+*.jks
+*.p7b
+*.p7c
+*.der
+*.csr
+*.srl
+*.log
+*.bak
+*.orig
+*.env
+*.local
+*.cache
+*.tmp
+*.swp
+*.swo
+*.swn
