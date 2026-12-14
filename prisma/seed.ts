@@ -73,49 +73,13 @@ async function seedPakistanMockCatalog() {
     });
   }
 
-  const cityKarachi = await prisma.city.findUniqueOrThrow({ where: { cityName: 'Karachi' } });
-  const cityLahore = await prisma.city.findUniqueOrThrow({ where: { cityName: 'Lahore' } });
-
-  const vendors: Array<{
-    vendorName: string;
-    cityId?: number;
-    address?: string;
-    emailId?: string;
-    contactPerson?: string;
-    primaryMobile?: string;
-  }> = [
-    {
-      vendorName: 'Crescent Electronics (Karachi)',
-      cityId: cityKarachi.cityId,
-      address: 'Shahrah-e-Faisal, Karachi',
-      emailId: 'sales.khi@crescent.example',
-      contactPerson: 'Ahsan Ali',
-      primaryMobile: '+923001234567',
-    },
-    {
-      vendorName: 'Crescent Electronics (Lahore)',
-      cityId: cityLahore.cityId,
-      address: 'Gulberg, Lahore',
-      emailId: 'sales.lhr@crescent.example',
-      contactPerson: 'Hira Khan',
-      primaryMobile: '+923111234567',
-    },
-    {
-      vendorName: 'Tracker Parts Hub',
-      cityId: cityKarachi.cityId,
-      address: 'Saddar, Karachi',
-      emailId: 'orders@trackerparts.example',
-      contactPerson: 'Umer Farooq',
-      primaryMobile: '+923331234567',
-    },
-  ];
-  for (const v of vendors) {
-    await prisma.vendor.upsert({
-      where: { vendorName: v.vendorName },
-      create: { ...v, isActive: true },
-      update: { ...v, isActive: true },
-    });
-  }
+  // Org Vendor rows are deprecated — inventory uses InvVendor only (seeded below).
+  // Do not create prisma.vendor rows. For InvStore.OfficeID backfill see:
+  // prisma/migrations/20260804160000_inv_store_office_backfill/migration.sql
+  // const vendors = [ ... ];
+  // for (const v of vendors) {
+  //   await prisma.vendor.upsert({ where: { vendorName: v.vendorName }, create: { ...v, isActive: true }, update: { ...v, isActive: true } });
+  // }
 
   // Products (tracker offerings)
   const products = [

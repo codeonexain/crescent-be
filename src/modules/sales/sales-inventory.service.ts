@@ -2,21 +2,16 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
+import {
+  IssueSaleKitParams,
+  IssueSaleKitResult,
+  ReverseSaleIssuanceResult,
+} from './sales-inventory.types';
 
-type IssueSaleKitParams = {
-  saleId: number;
-  saleCode: string;
-  storeId: number;
-  userId: number;
-  deviceImei: string;
-  simId?: number | null;
-  accessory1Id?: number | null;
-  accessory2Id?: number | null;
-  accessory3Id?: number | null;
-  assignedTechnicianUserId?: number | null;
-  existingIssuanceId?: number | null;
-};
-
+/**
+ * Sole sales↔inventory stock mutation surface.
+ * Sales must only call issueSaleKitInTx / reverseSaleIssuanceInTx (not ledger helpers directly).
+ */
 @Injectable()
 export class SalesInventoryService {
   constructor(
@@ -46,49 +41,21 @@ export class SalesInventoryService {
     return item;
   }
 
-  private async resolveLinkedInvItem(
+  private async requireLinkedInvItem(
     tx: Prisma.TransactionClient,
     invItemId: number | null | undefined,
     label: string,
   ) {
-    if (!invItemId) return null;
+    if (!invItemId) {
+      throw new BadRequestException(
+        `${label} has no linked inventory item (invItemId). Link an InvItem on the catalog record before issuing.`,
+      );
+    }
     const item = await tx.invItem.findFirst({
       where: { itemId: invItemId, isActive: true },
     });
     if (!item) {
       throw new BadRequestException(`No active inventory item linked for ${label} (itemId ${invItemId})`);
-    }
-    return item;
-  }
-
-  private async resolveCatalogItem(
-    tx: Prisma.TransactionClient,
-    label: string,
-    lookup: () => Promise<{ accessoryName?: string; simName?: string; invItemId?: number | null } | null>,
-    nameField: 'accessoryName' | 'simName',
-  ) {
-    const row = await lookup();
-    if (!row) return null;
-
-    const linked = await this.resolveLinkedInvItem(tx, row.invItemId, label);
-    if (linked) return linked;
-
-    const name = row[nameField];
-    if (!name) return null;
-
-    const keyword = name.split('(')[0]?.trim() || name;
-    const item = await tx.invItem.findFirst({
-      where: {
-        isActive: true,
-        OR: [
-          { itemName: { contains: keyword, mode: 'insensitive' } },
-          { itemName: { contains: name, mode: 'insensitive' } },
-        ],
-      },
-      orderBy: { itemId: 'asc' },
-    });
-    if (!item) {
-      throw new BadRequestException(`No inventory item mapped for ${label}: ${name}`);
     }
     return item;
   }
@@ -110,13 +77,10 @@ export class SalesInventoryService {
     addLine(deviceItem.itemId, `Device IMEI ${params.deviceImei}`);
 
     if (params.simId) {
-      const simItem = await this.resolveCatalogItem(
-        tx,
-        'SIM',
-        () => tx.sim.findUnique({ where: { simId: params.simId! } }),
-        'simName',
-      );
-      if (simItem) addLine(simItem.itemId, 'SIM');
+      const sim = await tx.sim.findUnique({ where: { simId: params.simId } });
+      if (!sim) throw new BadRequestException(`SIM ${params.simId} not found`);
+      const simItem = await this.requireLinkedInvItem(tx, sim.invItemId, `SIM "${sim.simName}"`);
+      addLine(simItem.itemId, 'SIM');
     }
 
     for (const [label, accessoryId] of [
@@ -125,26 +89,30 @@ export class SalesInventoryService {
       ['Accessory 3', params.accessory3Id],
     ] as const) {
       if (!accessoryId) continue;
-      const accessoryItem = await this.resolveCatalogItem(
+      const accessory = await tx.accessory.findUnique({ where: { accessoryId } });
+      if (!accessory) throw new BadRequestException(`${label} (${accessoryId}) not found`);
+      const accessoryItem = await this.requireLinkedInvItem(
         tx,
-        label,
-        () => tx.accessory.findUnique({ where: { accessoryId } }),
-        'accessoryName',
+        accessory.invItemId,
+        `${label} "${accessory.accessoryName}"`,
       );
-      if (accessoryItem) addLine(accessoryItem.itemId, label);
+      addLine(accessoryItem.itemId, label);
     }
 
     return lines;
   }
 
-  async issueSaleKitInTx(tx: Prisma.TransactionClient, params: IssueSaleKitParams) {
+  async issueSaleKitInTx(
+    tx: Prisma.TransactionClient,
+    params: IssueSaleKitParams,
+  ): Promise<IssueSaleKitResult> {
     if (params.existingIssuanceId) {
-      return { issuanceId: params.existingIssuanceId, skipped: true as const };
+      return { issuanceId: params.existingIssuanceId, skipped: true };
     }
 
     const existingBySale = await tx.invIssuance.findUnique({ where: { saleId: params.saleId } });
     if (existingBySale) {
-      return { issuanceId: existingBySale.issuanceId, skipped: true as const };
+      return { issuanceId: existingBySale.issuanceId, skipped: true };
     }
 
     const lines = await this.resolveIssuanceLines(tx, params);
@@ -175,7 +143,7 @@ export class SalesInventoryService {
       userId: params.userId,
     });
 
-    return { issuanceId: created.issuanceId, issuanceNo: created.issuanceNo, skipped: false as const };
+    return { issuanceId: created.issuanceId, issuanceNo: created.issuanceNo, skipped: false };
   }
 
   async reverseSaleIssuanceInTx(
@@ -183,9 +151,9 @@ export class SalesInventoryService {
     saleId: number,
     referenceType: string,
     remarks?: string,
-  ) {
+  ): Promise<ReverseSaleIssuanceResult> {
     const issuance = await tx.invIssuance.findUnique({ where: { saleId } });
-    if (!issuance) return { reversed: false as const };
+    if (!issuance) return { reversed: false };
 
     await this.inventory.reverseIssuanceInTx(tx, issuance.issuanceId, {
       referenceType,
@@ -193,38 +161,58 @@ export class SalesInventoryService {
       remarks,
       allowSaleLinked: true,
     });
-    return { reversed: true as const, issuanceId: issuance.issuanceId };
+    return { reversed: true, issuanceId: issuance.issuanceId };
   }
 
+  /**
+   * Resolve warehouse for a zone. Never falls back to a global "first store".
+   * Explicit storeId is accepted only when it belongs to the zone's office.
+   */
   async resolveStoreIdForZone(
     tx: Prisma.TransactionClient,
     zoneId?: number | null,
     explicitStoreId?: number | null,
-  ) {
-    if (explicitStoreId) return explicitStoreId;
-    if (zoneId) {
-      const zone = await tx.zone.findUnique({
-        where: { zoneId },
-        select: { officeId: true },
-      });
-      if (zone?.officeId) {
-        const store = await tx.invStore.findFirst({
-          where: { officeId: zone.officeId, isActive: true },
-          orderBy: { storeId: 'asc' },
-        });
-        if (store) return store.storeId;
-      }
+  ): Promise<number> {
+    if (!zoneId) {
+      throw new BadRequestException(
+        'Zone is required to resolve an inventory store for sale issuance',
+      );
     }
-    return this.resolveDefaultStoreId();
-  }
 
-  async resolveDefaultStoreId() {
-    const store = await this.prisma.invStore.findFirst({
-      where: { isActive: true },
+    const zone = await tx.zone.findUnique({
+      where: { zoneId },
+      select: { officeId: true, zoneName: true },
+    });
+    if (!zone?.officeId) {
+      throw new BadRequestException(
+        `Zone ${zoneId} has no office assigned; cannot resolve inventory store`,
+      );
+    }
+
+    if (explicitStoreId) {
+      const store = await tx.invStore.findUnique({
+        where: { storeId: explicitStoreId },
+        select: { storeId: true, officeId: true, isActive: true, storeName: true },
+      });
+      if (!store || !store.isActive) {
+        throw new BadRequestException(`Store ${explicitStoreId} not found or inactive`);
+      }
+      if (store.officeId !== zone.officeId) {
+        throw new BadRequestException(
+          `Store "${store.storeName}" does not belong to the office of zone "${zone.zoneName ?? zoneId}"`,
+        );
+      }
+      return store.storeId;
+    }
+
+    const store = await tx.invStore.findFirst({
+      where: { officeId: zone.officeId, isActive: true },
       orderBy: { storeId: 'asc' },
     });
     if (!store) {
-      throw new BadRequestException('No active inventory store configured');
+      throw new BadRequestException(
+        `No active inventory store linked to office ${zone.officeId} for this zone. Assign an office on a store before issuing.`,
+      );
     }
     return store.storeId;
   }

@@ -7,7 +7,18 @@ import { UpdateDeviceDto } from './dto/update-device.dto';
 export class DevicesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateDeviceDto) {
+  async ensureActiveInvItem(invItemId: number) {
+    const item = await this.prisma.invItem.findFirst({
+      where: { itemId: invItemId, isActive: true },
+      select: { itemId: true },
+    });
+    if (!item) {
+      throw new BadRequestException(`Active inventory item ${invItemId} not found`);
+    }
+  }
+
+  async create(dto: CreateDeviceDto) {
+    await this.ensureActiveInvItem(dto.invItemId);
     return this.prisma.device.create({
       data: {
         deviceName: dto.deviceName,
@@ -39,6 +50,9 @@ export class DevicesService {
 
   async update(deviceId: number, dto: UpdateDeviceDto) {
     await this.findOne(deviceId);
+    if (dto.invItemId != null) {
+      await this.ensureActiveInvItem(dto.invItemId);
+    }
     return this.prisma.device.update({ where: { deviceId }, data: dto });
   }
 

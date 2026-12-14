@@ -7,7 +7,18 @@ import { UpdateAccessoryDto } from './dto/update-accessory.dto';
 export class AccessoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateAccessoryDto) {
+  private async ensureActiveInvItem(invItemId: number) {
+    const item = await this.prisma.invItem.findFirst({
+      where: { itemId: invItemId, isActive: true },
+      select: { itemId: true },
+    });
+    if (!item) {
+      throw new BadRequestException(`Active inventory item ${invItemId} not found`);
+    }
+  }
+
+  async create(dto: CreateAccessoryDto) {
+    await this.ensureActiveInvItem(dto.invItemId);
     return this.prisma.accessory.create({
       data: {
         accessoryName: dto.accessoryName,
@@ -32,6 +43,9 @@ export class AccessoriesService {
 
   async update(accessoryId: number, dto: UpdateAccessoryDto) {
     await this.findOne(accessoryId);
+    if (dto.invItemId != null) {
+      await this.ensureActiveInvItem(dto.invItemId);
+    }
     return this.prisma.accessory.update({ where: { accessoryId }, data: dto });
   }
 

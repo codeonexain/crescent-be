@@ -124,7 +124,7 @@ export class OrgUtilityService {
     }
 
     if (includeAll || set.has('vendors')) {
-      result.vendors = await this.prisma.vendor.findMany({
+      result.vendors = await this.prisma.invVendor.findMany({
         where: { isActive: true },
         select: { vendorId: true, vendorName: true, cityId: true },
         orderBy: { vendorName: 'asc' },

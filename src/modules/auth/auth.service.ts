@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { AppUser } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../../database/prisma.service';
+import { UserPermissionsService } from '../rbac/user-permissions.service';
 import {
   generateRefreshToken,
   getRefreshTokenExpiresAt,
@@ -28,11 +29,23 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly userPermissions: UserPermissionsService,
   ) {}
 
   private toPublic(user: AppUser): AppUserPublic {
     const { passwordHash: _p, ...rest } = user;
     return rest;
+  }
+
+  private async withFeatures(user: AppUserPublic) {
+    const codes = await this.userPermissions.getPermissionCodesForUser(user.userId);
+    const features = Array.from(codes);
+    return {
+      ...user,
+      features,
+      permissions: features,
+      isSuperAdmin: codes.has('setup.rbac.manage'),
+    };
   }
 
   async validateUser(email: string, password: string) {
@@ -44,7 +57,7 @@ export class AuthService {
     if (!ok) {
       throw new UnauthorizedException('Invalid credentials');
     }
-    return this.toPublic(user);
+    return this.withFeatures(this.toPublic(user));
   }
 
   async register(dto: RegisterDto) {

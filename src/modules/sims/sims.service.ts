@@ -7,7 +7,18 @@ import { UpdateSimDto } from './dto/update-sim.dto';
 export class SimsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateSimDto) {
+  private async ensureActiveInvItem(invItemId: number) {
+    const item = await this.prisma.invItem.findFirst({
+      where: { itemId: invItemId, isActive: true },
+      select: { itemId: true },
+    });
+    if (!item) {
+      throw new BadRequestException(`Active inventory item ${invItemId} not found`);
+    }
+  }
+
+  async create(dto: CreateSimDto) {
+    await this.ensureActiveInvItem(dto.invItemId);
     return this.prisma.sim.create({
       data: {
         simName: dto.simName,
@@ -32,6 +43,9 @@ export class SimsService {
 
   async update(simId: number, dto: UpdateSimDto) {
     await this.findOne(simId);
+    if (dto.invItemId != null) {
+      await this.ensureActiveInvItem(dto.invItemId);
+    }
     return this.prisma.sim.update({ where: { simId }, data: dto });
   }
 

@@ -72,6 +72,7 @@ export const PORTAL_PERMISSION_DEFS: ReadonlyArray<{ code: string; description: 
   { code: 'inventory.transfers.edit', description: 'Edit transfer records' },
   { code: 'inventory.transfers.delete', description: 'Delete transfer records' },
   { code: 'inventory.stock.view', description: 'View inventory card / stock ledger' },
+  { code: 'inventory.reports.overview', description: 'View inventory reports overview' },
   { code: 'inventory.reports.stock', description: 'View stock report' },
   { code: 'inventory.reports.issuance', description: 'View issuance report' },
   { code: 'inventory.reports.returns', description: 'View returns report' },

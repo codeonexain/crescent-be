@@ -40,7 +40,6 @@ coverage/
 tmp/
 temp/
 debug/
-config.bat
 .DS_Store
 *.pem
 *.key

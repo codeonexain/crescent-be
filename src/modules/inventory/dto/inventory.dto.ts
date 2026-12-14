@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -47,12 +47,11 @@ export class CreateStoreDto {
   @MaxLength(256)
   city?: string;
 
-  @ApiPropertyOptional({ description: 'Office this store belongs to' })
-  @IsOptional()
+  @ApiProperty({ description: 'Office this store belongs to (required)' })
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  officeId?: number;
+  officeId: number;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()
@@ -163,7 +162,7 @@ export class CreateInventoryVendorDto {
   isActive?: boolean;
 }
 
-export class UpdateInventoryVendorDto extends CreateInventoryVendorDto {}
+export class UpdateInventoryVendorDto extends PartialType(CreateInventoryVendorDto) {}
 
 export class CreateItemDto {
   @ApiProperty({ example: 'IMEI-860123456789013' })

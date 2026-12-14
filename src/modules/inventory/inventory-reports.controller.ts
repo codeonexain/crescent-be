@@ -69,6 +69,34 @@ export class InventoryReportsController {
     return this.inventory.reportGrn(query);
   }
 
+  @ApiTags('Inventory reports')
+  @Get('reports/stock-by-office')
+  @RequirePermissions('inventory.reports.stock', 'inventory.reports.overview')
+  reportStockByOffice(@Query() query: ReportQueryDto) {
+    return this.inventory.reportStockByOffice(query);
+  }
+
+  @ApiTags('Inventory reports')
+  @Get('reports/open-purchase-orders')
+  @RequirePermissions('inventory.reports.purchase', 'inventory.po.view')
+  reportOpenPurchaseOrders(@Query() query: ReportQueryDto) {
+    return this.inventory.reportOpenPurchaseOrders(query);
+  }
+
+  @ApiTags('Inventory reports')
+  @Get('reports/grn-vs-issued')
+  @RequirePermissions('inventory.grn.view', 'inventory.reports.issuance', 'inventory.reports.overview')
+  reportGrnVsIssued(@Query() query: ReportQueryDto) {
+    return this.inventory.reportGrnVsIssued(query);
+  }
+
+  @ApiTags('Inventory reports')
+  @Get('reports/low-stock-by-store')
+  @RequirePermissions('inventory.reports.stock', 'inventory.dashboard.lowstock', 'inventory.reports.overview')
+  reportLowStockByStore(@Query() query: ReportQueryDto) {
+    return this.inventory.reportLowStockByStore(query);
+  }
+
   @ApiTags('Inventory items')
   @Get('overview/items')
   @RequirePermissions('inventory.items.view')
